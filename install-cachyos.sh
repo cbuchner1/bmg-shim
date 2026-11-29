@@ -57,42 +57,98 @@ if [ "$MODE" = "restore" ]; then
 fi
 
 if [ "$MODE" = "build" ]; then
-  # Find the patch for a given Mesa version.
-  find_patch_for_version() {
-    local v="$1"
-    ls "$ROOT"/patches/anv-va-h265-shim-mesa-"$v"-*.patch 2>/dev/null | sort -V | tail -1
+  # Normalize a Mesa version for comparison: an -rcN suffix sorts before
+  # the final release ("26.3.1-rc1" < "26.3.1").
+  version_key() {
+    case "$1" in
+      *-rc*) printf '%s~rc%s\n' "${1%-rc*}" "${1##*-rc}" ;;
+      *)     printf '%s\n' "$1" ;;
+    esac
   }
 
-  # Highest Mesa version for which a patch is published.
+  # Extract the Mesa version from a patch filename.
+  version_from_patch() {
+    basename "$1" | sed -E 's/^anv-va-h265-shim-mesa-(.*)-[0-9]{4}-[0-9]{2}-[0-9]{2}\.patch$/\1/'
+  }
+
+  # All published patch versions, ordered oldest -> newest.
+  patch_versions() {
+    local p v
+    for p in "$ROOT"/patches/anv-va-h265-shim-mesa-*.patch; do
+      [ -f "$p" ] || continue
+      v="$(version_from_patch "$p")"
+      printf '%s %s\n' "$(version_key "$v")" "$v"
+    done | sort -V | awk '{print $2}'
+  }
+
+  find_patch_for_version() {
+    local v="$1" p
+    for p in "$ROOT"/patches/anv-va-h265-shim-mesa-*.patch; do
+      [ -f "$p" ] || continue
+      if [ "$(version_from_patch "$p")" = "$v" ]; then
+        printf '%s\n' "$p"
+        return 0
+      fi
+    done
+    return 1
+  }
+
   latest_patch_version() {
-    ls "$ROOT"/patches/anv-va-h265-shim-mesa-*.patch 2>/dev/null \
-      | sed -E 's#.*/anv-va-h265-shim-mesa-([0-9.]+)-[0-9-]+\.patch#\1#' \
-      | sort -V | tail -1
+    patch_versions | tail -1
+  }
+
+  # Greatest published version <= the requested one.
+  closest_previous_patch() {
+    local installed="$1" installed_key best="" v vk
+    installed_key="$(version_key "$installed")"
+    for v in $(patch_versions); do
+      vk="$(version_key "$v")"
+      if [ "$(printf '%s\n%s\n' "$vk" "$installed_key" | sort -V | tail -1)" = "$installed_key" ]; then
+        best="$v"
+      fi
+    done
+    printf '%s\n' "$best"
+  }
+
+  # Exact match, else closest previous; if none, the oldest published patch.
+  select_patch_version() {
+    local candidate="$1" selected=""
+    if [ -n "$candidate" ]; then
+      if [ -n "$(find_patch_for_version "$candidate")" ]; then
+        selected="$candidate"
+      else
+        selected="$(closest_previous_patch "$candidate")"
+        if [ -z "$selected" ]; then
+          selected="$(patch_versions | head -1)"
+          echo "WARNING: no patch for Mesa $candidate; it is older than every published patch." >&2
+          echo "         using the oldest published patch ($selected)." >&2
+        else
+          echo "WARNING: no exact patch for Mesa $candidate;" >&2
+          echo "         using the closest previous patch ($selected)." >&2
+        fi
+      fi
+    else
+      selected="$(latest_patch_version)"
+      echo "WARNING: could not detect the installed Mesa version;" >&2
+      echo "         using the latest published patch ($selected)." >&2
+    fi
+    printf '%s\n' "$selected"
   }
 
   # Match the installed Vulkan ICD first; fall back to the Mesa package.
+  # Strip only the Arch pkgrel (last -N or -N.N), so -rc tags survive.
   INSTALLED_MESA=""
   for pkg in vulkan-intel mesa; do
-    v="$(pacman -Q "$pkg" 2>/dev/null | awk '{print $2}' | sed -E 's/^[0-9]+://; s/-.*$//')"
+    v="$(pacman -Q "$pkg" 2>/dev/null | awk '{print $2}' | sed -E 's/^[0-9]+://; s/-[0-9]+(\.[0-9]+)?$//')"
     if [ -n "$v" ]; then INSTALLED_MESA="$v"; break; fi
   done
 
   if [ -z "$VERSION" ]; then
-    LATEST="$(latest_patch_version)"
-    [ -n "$LATEST" ] || { echo "no patches found in $ROOT/patches" >&2; exit 1; }
-    if [ -n "$INSTALLED_MESA" ] && [ -n "$(find_patch_for_version "$INSTALLED_MESA")" ]; then
-      VERSION="$INSTALLED_MESA"
-    else
-      VERSION="$LATEST"
-      if [ -n "$INSTALLED_MESA" ]; then
-        echo "WARNING: installed Mesa $INSTALLED_MESA has no matching patch;" >&2
-        echo "         defaulting to the latest published patch for Mesa $LATEST." >&2
-        echo "         The installed libraries are newer/older than the patched base;" >&2
-        echo "         the resulting .so may not match them exactly." >&2
-      fi
-    fi
+    VERSION="$(select_patch_version "$INSTALLED_MESA")"
+  elif [ -z "$PATCH" ] && [ -z "$(find_patch_for_version "$VERSION")" ]; then
+    VERSION="$(select_patch_version "$VERSION")"
   fi
-  [ -n "$VERSION" ] || { echo "cannot detect Mesa version; use --version" >&2; exit 1; }
+  [ -n "$VERSION" ] || { echo "no Mesa version selected" >&2; exit 1; }
 
   if [ -z "$PATCH" ]; then
     PATCH="$(find_patch_for_version "$VERSION")"

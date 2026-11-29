@@ -75,12 +75,14 @@ sudo ./install-cachyos.sh
 ```
 
 It detects the installed `vulkan-intel`/`mesa` version and selects the
-matching patch from `patches/`.  If the installed Mesa is newer than the
-latest published patch, it uses the newest patch and prints a warning that
-the resulting `.so` may not match the installed libraries exactly.  It
-installs the build dependencies, clones the matching Mesa tag, applies the
-patch, builds `libvulkan_intel.so`, backs up the existing one and installs
-the new one.
+matching patch from `patches/`.  If there is no exact match, it falls back
+to the **closest previous published patch** and prints a warning that the
+resulting `.so` may not match the installed libraries exactly.  Versions are
+compared with `-rc` suffixes treated as pre-releases (`26.3.1-rc1` is older
+than `26.3.1`); point releases such as `26.3.2` use `26.3.1`, and a version
+older than every published patch uses the oldest one.  It installs the build
+dependencies, clones the matching Mesa tag, applies the patch, builds
+`libvulkan_intel.so`, backs up the existing one and installs the new one.
 
 Options:
 
