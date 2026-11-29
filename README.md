@@ -91,7 +91,7 @@ sudo ./install-cachyos.sh --version 26.3.1   # if detection is ambiguous
 sudo ./install-cachyos.sh --so /path/libvulkan_intel.so   # deploy a prebuilt
 sudo ./install-cachyos.sh --restore          # roll back
 sudo ./install-cachyos.sh --build           # build from patches (default)
-sudo ./install-cachyos.sh --no-deps          # skip pacman build-dependency install
+sudo ./install-cachyos.sh --no-deps          # skip pacman build-dependency/vulkan-intel install
 ```
 
 The installer is self-contained; a CachyOS container is only an optional

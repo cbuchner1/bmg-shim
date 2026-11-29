@@ -135,6 +135,19 @@ if [ "$MODE" = "build" ]; then
     printf '%s\n' "$selected"
   }
 
+  if [ "$NO_DEPS" -eq 0 ]; then
+    echo "== refreshing package databases =="
+    run_root pacman -Syu --noconfirm
+    echo "== installing build dependencies =="
+    run_root pacman -S --needed --noconfirm \
+      base-devel git meson ninja \
+      python python-mako python-yaml python-packaging python-setuptools \
+      glslang libva libdrm vulkan-headers vulkan-icd-loader \
+      wayland wayland-protocols libx11 libxext libxshmfence libxcb \
+      libxrandr xcb-util-keysyms libelf expat flex bison llvm clang \
+      pkgconf spirv-llvm-translator vulkan-intel
+  fi
+
   # Match the installed Vulkan ICD first; fall back to the Mesa package.
   # Strip only the Arch pkgrel (last -N or -N.N), so -rc tags survive.
   INSTALLED_MESA=""
@@ -154,19 +167,6 @@ if [ "$MODE" = "build" ]; then
     PATCH="$(find_patch_for_version "$VERSION")"
   fi
   [ -f "$PATCH" ] || { echo "patch not found for Mesa $VERSION; use --version or --patch" >&2; exit 1; }
-
-  if [ "$NO_DEPS" -eq 0 ]; then
-    echo "== refreshing package databases =="
-    run_root pacman -Syu --noconfirm
-    echo "== installing build dependencies =="
-    run_root pacman -S --needed --noconfirm \
-      base-devel git meson ninja \
-      python python-mako python-yaml python-packaging python-setuptools \
-      glslang libva libdrm vulkan-headers vulkan-icd-loader \
-      wayland wayland-protocols libx11 libxext libxshmfence libxcb \
-      libxrandr xcb-util-keysyms libelf expat flex bison llvm clang \
-      pkgconf spirv-llvm-translator
-  fi
 
   BUILD_DIR="$(mktemp -d)"
   trap 'rm -rf "$BUILD_DIR"' EXIT
