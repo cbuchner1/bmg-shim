@@ -2,7 +2,7 @@
 # Standalone CachyOS installer for the ANV Vulkan H.265 shim.
 #
 #   sudo ./docker/install-cachyos.sh
-#   sudo ./docker/install-cachyos.sh --version 26.2.6
+#   sudo ./docker/install-cachyos.sh --version 26.3.1
 #   sudo ./docker/install-cachyos.sh --so /path/libvulkan_intel.so
 #   sudo ./docker/install-cachyos.sh --restore
 #
@@ -57,21 +57,47 @@ if [ "$MODE" = "restore" ]; then
 fi
 
 if [ "$MODE" = "build" ]; then
+  # Find the patch for a given Mesa version.
+  find_patch_for_version() {
+    local v="$1"
+    ls "$ROOT"/patches/anv-va-h265-shim-mesa-"$v"-*.patch 2>/dev/null | sort -V | tail -1
+  }
+
+  # Highest Mesa version for which a patch is published.
+  latest_patch_version() {
+    ls "$ROOT"/patches/anv-va-h265-shim-mesa-*.patch 2>/dev/null \
+      | sed -E 's#.*/anv-va-h265-shim-mesa-([0-9.]+)-[0-9-]+\.patch#\1#' \
+      | sort -V | tail -1
+  }
+
   # Match the installed Vulkan ICD first; fall back to the Mesa package.
+  INSTALLED_MESA=""
+  for pkg in vulkan-intel mesa; do
+    v="$(pacman -Q "$pkg" 2>/dev/null | awk '{print $2}' | sed -E 's/^[0-9]+://; s/-.*$//')"
+    if [ -n "$v" ]; then INSTALLED_MESA="$v"; break; fi
+  done
+
   if [ -z "$VERSION" ]; then
-    for pkg in vulkan-intel mesa; do
-      v="$(pacman -Q "$pkg" 2>/dev/null | awk '{print $2}' | sed -E 's/^[0-9]+://; s/-.*$//')"
-      case "$v" in
-        26.2.5|26.2.6) VERSION="$v"; break ;;
-      esac
-    done
+    LATEST="$(latest_patch_version)"
+    [ -n "$LATEST" ] || { echo "no patches found in $ROOT/patches" >&2; exit 1; }
+    if [ -n "$INSTALLED_MESA" ] && [ -n "$(find_patch_for_version "$INSTALLED_MESA")" ]; then
+      VERSION="$INSTALLED_MESA"
+    else
+      VERSION="$LATEST"
+      if [ -n "$INSTALLED_MESA" ]; then
+        echo "WARNING: installed Mesa $INSTALLED_MESA has no matching patch;" >&2
+        echo "         defaulting to the latest published patch for Mesa $LATEST." >&2
+        echo "         The installed libraries are newer/older than the patched base;" >&2
+        echo "         the resulting .so may not match them exactly." >&2
+      fi
+    fi
   fi
   [ -n "$VERSION" ] || { echo "cannot detect Mesa version; use --version" >&2; exit 1; }
 
   if [ -z "$PATCH" ]; then
-    PATCH="$ROOT/patches/anv-va-h265-shim-mesa-${VERSION}-2026-11-08.patch"
+    PATCH="$(find_patch_for_version "$VERSION")"
   fi
-  [ -f "$PATCH" ] || { echo "patch not found: $PATCH" >&2; exit 1; }
+  [ -f "$PATCH" ] || { echo "patch not found for Mesa $VERSION; use --version or --patch" >&2; exit 1; }
 
   if [ "$NO_DEPS" -eq 0 ]; then
     echo "== refreshing package databases =="

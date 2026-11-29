@@ -74,15 +74,18 @@ patch in `patches/` and installs it over the distro's `libvulkan_intel.so`:
 sudo ./install-cachyos.sh
 ```
 
-It detects the installed `vulkan-intel`/`mesa` version, selects
-`patches/anv-va-h265-shim-mesa-<version>-2026-11-08.patch`, installs the
-build dependencies, clones the matching Mesa tag, applies the patch, builds
-`libvulkan_intel.so`, backs up the existing one and installs the new one.
+It detects the installed `vulkan-intel`/`mesa` version and selects the
+matching patch from `patches/`.  If the installed Mesa is newer than the
+latest published patch, it uses the newest patch and prints a warning that
+the resulting `.so` may not match the installed libraries exactly.  It
+installs the build dependencies, clones the matching Mesa tag, applies the
+patch, builds `libvulkan_intel.so`, backs up the existing one and installs
+the new one.
 
 Options:
 
 ```sh
-sudo ./install-cachyos.sh --version 26.2.5   # if detection is ambiguous
+sudo ./install-cachyos.sh --version 26.3.1   # if detection is ambiguous
 sudo ./install-cachyos.sh --so /path/libvulkan_intel.so   # deploy a prebuilt
 sudo ./install-cachyos.sh --restore          # roll back
 sudo ./install-cachyos.sh --build           # build from patches (default)

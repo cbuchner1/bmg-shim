@@ -2,11 +2,12 @@
 
 > This work was done by **DeepSeek V4.1 Flash**.
 
-Two snapshots of the same shim feature set, one per Mesa base.  The
-`anv_va_encode.c` files differ in their Mesa context/version, so their md5s
-are not identical.  The snapshots are dated **2026-11-08**.
+Three snapshots of the same shim feature set, one per Mesa base.  The
+`anv_va_encode.c` files share the shim but differ in their Mesa
+context/version, so their md5s are not identical.  The 26.2.x snapshots are
+dated **2026-11-08**; the 26.3.1 snapshot is dated **2026-11-29**.
 
-Both snapshots contain the environment migration: the encoder options are
+All snapshots contain the environment migration: the encoder options are
 `ANV_VA_*` environment variables, not `/tmp/va_*` flag files; the logs default
 to `/tmp/anv-va.log` and `/tmp/vrlink-probe.log` (overridable with
 `ANV_VA_LOG` / `ANV_VA_PROBE_LOG`); `/tmp` remains only for optional debug
@@ -50,15 +51,43 @@ meson setup build -Dbuildtype=release -Dwerror=false -Degl=disabled \
 ninja -C build src/intel/vulkan/libvulkan_intel.so
 ```
 
-Both snapshots also set the single encode worker to `SCHED_FIFO` priority 50
+## Mesa 26.3.1
+
+- Base: tag `mesa-26.3.1` (`VERSION: bump to 26.3.1`)
+- Patch: `anv-va-h265-shim-mesa-26.3.1-2026-11-29.patch`
+  - 190,184 bytes, md5 `c8beacb1cf170f288f5a47ba9b2e10e0`
+  - 19 files (17 modified + 2 new)
+- `anv_va_encode.c` md5: `452dc56684ee5052ccc6e272b496810d`
+- Build/installed `.so`: `b6af3706625b74bc0870d080770882db`
+
+This snapshot was forward-ported from 26.2.6 with a 3-way merge.  Three
+conflicts were resolved for the 26.3.1 tree:
+
+- `anv_image.c`: the `vk_foreach_struct(sType, ext, ...)` 3-argument form,
+- `anv_physical_device.c`: BMG video-encode enablement,
+- `genX_cmd_video.c`: upstream H.264/H.265 rate-control parsing plus the
+  VA-API `anv_va_note_rate_control()` hand-off.
+
+The patch applies cleanly to a fresh `mesa-26.3.1` checkout.
+
+```sh
+cd ~/mesa-26.3.1
+git apply ~/bmg-shim/patches/anv-va-h265-shim-mesa-26.3.1-2026-11-29.patch
+meson setup build -Dbuildtype=release -Dwerror=false -Degl=disabled \
+  -Dgallium-drivers= -Dgbm=disabled -Dglx=disabled \
+  -Dplatforms=x11,wayland -Dvideo-codecs=all -Dvulkan-drivers=intel
+ninja -C build src/intel/vulkan/libvulkan_intel.so
+```
+
+All snapshots also set the single encode worker to `SCHED_FIFO` priority 50
 (best effort; falls back to CFS if the process lacks `CAP_SYS_NICE`).
 
 The worker now defaults to relying on iHD's implicit dma-buf fence (no CPU
 wait); set `ANV_VA_CPU_WAIT=1` to restore the explicit `vk_sync_wait`.
 
-The distro package is `vulkan-intel 3:26.2.6-1`; installing the 26.2.6 build
-would make the ICD file version match the package again (still patched, so
-`pacman -Qkk vulkan-intel` would still flag the file).
+The distro package is `vulkan-intel 3:26.3.1-5`; the 26.3.1 build is the
+current live driver.  It is still patched, so `pacman -Qkk vulkan-intel` will
+flag the replaced file.
 
 ## rtw89 Steam Frame dongle fixes (kernel)
 
@@ -76,7 +105,9 @@ Kernel-specific snapshots:
 |---|---|
 | `7.3.1` / `7.3.3` | `rtw89-6ghz-rx-stats-fix.patch` |
 | `7.3.4` | `rtw89-6ghz-rx-stats-fix-7.3.4.patch` |
+| `7.3.6` | `rtw89-6ghz-rx-stats-fix-7.3.6.patch` |
 | `7.4-rc1` | `rtw89-6ghz-rx-stats-fix-7.4-rc1.patch` |
+| `7.4-rc4` | `rtw89-6ghz-rx-stats-fix-7.4-rc4.patch` |
 
 Apply the one matching the running kernel, then build against its headers:
 
