@@ -119,7 +119,7 @@ if [ "$MODE" = "build" ]; then
       else
         selected="$(closest_previous_patch "$candidate")"
         if [ -z "$selected" ]; then
-          selected="$(patch_versions | head -1)"
+          selected="$(patch_versions | sed -n '1p')"
           echo "WARNING: no patch for Mesa $candidate; it is older than every published patch." >&2
           echo "         using the oldest published patch ($selected)." >&2
         else
@@ -139,7 +139,7 @@ if [ "$MODE" = "build" ]; then
   # Strip only the Arch pkgrel (last -N or -N.N), so -rc tags survive.
   INSTALLED_MESA=""
   for pkg in vulkan-intel mesa; do
-    v="$(pacman -Q "$pkg" 2>/dev/null | awk '{print $2}' | sed -E 's/^[0-9]+://; s/-[0-9]+(\.[0-9]+)?$//')"
+    v="$(pacman -Q "$pkg" 2>/dev/null | awk '{print $2}' | sed -E 's/^[0-9]+://; s/-[0-9]+(\.[0-9]+)?$//' || true)"
     if [ -n "$v" ]; then INSTALLED_MESA="$v"; break; fi
   done
 
